@@ -128,7 +128,8 @@ Launcher::~Launcher()
 void Launcher::refresh()
 {
     for (Game &g : games_) {
-        g.imported = fileExists(dataDir_ + "/" + g.id + "/symbols.bin");
+        // manifest.json is written last, so a folder without it is an import that never finished.
+        g.imported = fileExists(dataDir_ + "/" + g.id + "/symbols.bin") && fileExists(dataDir_ + "/" + g.id + "/manifest.json");
     }
 }
 

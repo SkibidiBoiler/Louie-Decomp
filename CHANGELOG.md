@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Closing the app while a game is being imported no longer leaves broken data behind: the import is written to a
+  work folder and replaces the old data only when it is complete. A cut first import just asks to import again;
+  a cut re-import keeps the previous data.
+
 ## 0.2.0 — 2026-11-27
 
 First release with downloads. **Only Papa Louie 2 is playable**; Papa Louie 3 and Papa Louie show as

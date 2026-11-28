@@ -28,6 +28,38 @@ bool writeFile(const std::string &path, const void *data, size_t size)
     return SDL_SaveFile(path.c_str(), data, size);
 }
 
+SDL_EnumerationResult SDLCALL removeEntry(void *, const char *dir, const char *name)
+{
+    const std::string path = std::string(dir) + name;
+    SDL_PathInfo info;
+    if (SDL_GetPathInfo(path.c_str(), &info) && info.type == SDL_PATHTYPE_DIRECTORY) {
+        SDL_EnumerateDirectory(path.c_str(), &removeEntry, nullptr);
+    }
+    SDL_RemovePath(path.c_str());
+    return SDL_ENUM_CONTINUE;
+}
+
+// Deletes a folder and everything in it; a missing folder is fine.
+void removeTree(const std::string &path)
+{
+    if (SDL_GetPathInfo(path.c_str(), nullptr)) {
+        SDL_EnumerateDirectory(path.c_str(), &removeEntry, nullptr);
+        SDL_RemovePath(path.c_str());
+    }
+}
+
+// Removes the work folder of an import that did not finish (failed, cancelled, or the app was closed).
+struct WorkFolder {
+    std::string path;
+    bool keep = false;
+    ~WorkFolder()
+    {
+        if (!keep && !path.empty()) {
+            removeTree(path);
+        }
+    }
+};
+
 // JSON for a constant read from the bytecode (numbers, strings, arrays).
 void appendJson(std::string &out, const AbcValue &v)
 {
@@ -269,6 +301,19 @@ const GameInfo *knownGames(int &count)
     return kGames;
 }
 
+void removeUnfinishedImports(const std::string &dataDir)
+{
+    for (const GameInfo &g : kGames) {
+        const std::string dest = dataDir + "/" + g.id;
+        removeTree(dest + ".importing");
+        // A crash between the two renames leaves only the old data: put it back.
+        if (!SDL_GetPathInfo(dest.c_str(), nullptr) && SDL_GetPathInfo((dest + ".old").c_str(), nullptr)) {
+            SDL_RenamePath((dest + ".old").c_str(), dest.c_str());
+        }
+        removeTree(dest + ".old");
+    }
+}
+
 bool Importer::run(const std::string &swfPath, const std::string &dataDir, const ProgressFn &progress,
                    const std::string &expectedGame)
 {
@@ -321,7 +366,14 @@ bool Importer::run(const std::string &swfPath, const std::string &dataDir, const
         return false;
     }
     gameId_ = game->id;
-    const std::string out = dataDir + "/" + game->id;
+    // Everything goes to a work folder that replaces the game's folder only once the import is complete, so
+    // closing the app half way leaves the previous data (or none) instead of a half-written folder.
+    const std::string dest = dataDir + "/" + game->id;
+    const std::string old = dest + ".old";
+    WorkFolder work{dest + ".importing"};
+    const std::string &out = work.path;
+    removeTree(out);
+    removeTree(old);
     if (!SDL_CreateDirectory(out.c_str())) {
         error_ = std::string("cannot create ") + out + ": " + SDL_GetError();
         return false;
@@ -510,7 +562,25 @@ bool Importer::run(const std::string &swfPath, const std::string &dataDir, const
                   "{\n  \"game\": \"%s\",\n  \"sha256\": \"%s\",\n  \"stage\": {\"width\": %d, \"height\": %d, \"fps\": %g},\n"
                   "  \"importer\": 1\n}\n",
                   game->id, hash.c_str(), width, height, swf.frameRate());
-    writeFile(out + "/manifest.json", manifest, SDL_strlen(manifest));
+    if (!writeFile(out + "/manifest.json", manifest, SDL_strlen(manifest))) {
+        error_ = std::string("could not write the manifest: ") + SDL_GetError();
+        return false;
+    }
+    if (cancel) {
+        error_ = "cancelled";
+        return false;
+    }
+    if (SDL_GetPathInfo(dest.c_str(), nullptr) && !SDL_RenamePath(dest.c_str(), old.c_str())) {
+        error_ = std::string("cannot replace ") + dest + ": " + SDL_GetError();
+        return false;
+    }
+    if (!SDL_RenamePath(out.c_str(), dest.c_str())) {
+        error_ = std::string("cannot move the new data into ") + dest + ": " + SDL_GetError();
+        SDL_RenamePath(old.c_str(), dest.c_str());
+        return false;
+    }
+    work.keep = true;
+    removeTree(old);
     report(1.0f, "Done");
     return true;
 }
