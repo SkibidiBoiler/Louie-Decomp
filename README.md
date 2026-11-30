@@ -1,3 +1,5 @@
+<p align="center"><img src="art/library/header.png" alt="Louie Attack Decomp" width="720"></p>
+
 # Louie Attack Decomp
 
 An unofficial native port (C++20, SDL3) for Windows and Android of the Papa Louie Attack trilogy (**only Papa Louie 2
@@ -28,6 +30,13 @@ Please do not share converted data folders, `.swf` files or builds that bundle t
   Android `.apk`, both with the app icon. Neither contains any game data: you still import your own
   `PapaLouie2.swf`.
 - Publishing checklist and legal notes: [docs/publishing.md](docs/publishing.md)
+
+<p align="center">
+  <img src="docs/images/launcher.jpg" alt="The port's game picker on Windows" width="32%">
+  <img src="docs/images/title.jpg" alt="Papa Louie 2 title screen" width="32%">
+  <img src="docs/images/gameplay.jpg" alt="Papa Louie 2 gameplay" width="32%">
+</p>
+<p align="center"><sub>The port's game picker, the Papa Louie 2 title screen and a level, running natively on Windows.</sub></p>
 
 ## Why a native port
 
