@@ -20,6 +20,8 @@ struct GameInfo {
 
 // The games the port knows, in the order they are offered.
 const GameInfo *knownGames(int &count);
+// Deletes the work folders that an import left behind when the app was closed before it finished.
+void removeUnfinishedImports(const std::string &dataDir);
 
 class Importer {
 public:

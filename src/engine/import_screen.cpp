@@ -31,6 +31,7 @@ void drawCentered(SDL_Renderer *r, float cx, float y, float scale, const char *t
 
 ImportScreen::ImportScreen(SDL_Window *window, std::string dataDir) : window_(window), dataDir_(std::move(dataDir))
 {
+    swfimport::removeUnfinishedImports(dataDir_);
 }
 
 ImportScreen::~ImportScreen()
