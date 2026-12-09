@@ -68,6 +68,7 @@ public:
     void checkForCollectingItems(); // AS: PlayerChar.checkForCollectingItems
     void checkForGrabbingTile();    // AS: CustomerChar.checkForGrabbingTile
     void finishLevel(const std::string &how = "cage"); // AS: PlayerChar.finishLevel
+    void finishWalkBlocked(double xBefore); // port
     void dropWeapon() {} // AS: PlayerChar.dropWeapon (empty)
     bool checkForHittingEnemies(bool justChecking = false); // AS: CustomerChar.checkForHittingEnemies
     bool checkForHittingObjects();                          // AS: CustomerChar.checkForHittingObjects
@@ -142,6 +143,7 @@ public:
     double defaultHealth = 3;
     std::vector<double> stunStarIDs;
     double finishTargetX = 0, finishJumps = 0, finishJumpsMax = 4, finishCustomerFXIndex = -1;
+    int finishBlockedFrames = 0; // port: frames the finish walk has been blocked
     std::string finishType = "cage";
     double finishWaitTimer = 0, finishWaitTimerMax = 20, finishPortalID = -1;
     double ridingObjectDirX = 0;

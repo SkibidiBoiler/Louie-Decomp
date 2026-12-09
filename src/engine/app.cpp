@@ -42,6 +42,7 @@ SDL_AppResult App::init(int argc, char *argv[])
 
     // Touches are handled as fingers (on-screen buttons, taps); no synthetic mouse events from them.
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); // goBack() handles it; untrapped, Android closes the app
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_Init failed: %s", SDL_GetError());
         return SDL_APP_FAILURE;
@@ -140,6 +141,25 @@ SDL_AppResult App::init(int argc, char *argv[])
             paradeFrame_ = std::strtoull(argv[i + 1], nullptr, 10);
         } else if (std::strcmp(argv[i], "--kill") == 0) { // DEV: the player dies at frame N
             killFrame_ = std::strtoull(argv[i + 1], nullptr, 10);
+        } else if (std::strcmp(argv[i], "--turbo") == 0) { // DEV: N logic frames per drawn frame, no vsync
+            turbo_ = std::max(0, std::atoi(argv[i + 1]));
+            SDL_SetRenderVSync(renderer_, 0);
+        } else if (std::strcmp(argv[i], "--monkey") == 0) { // DEV: random keys from this seed (soak tests)
+            monkey_ = std::max(1u, static_cast<unsigned>(std::strtoul(argv[i + 1], nullptr, 10)));
+            scriptFrame_ = std::max(scriptFrame_, 0);
+        } else if (std::strcmp(argv[i], "--back") == 0) { // DEV: the back key at frames "N,N,..."
+            for (const std::string &n : as3::split(argv[i + 1], ',')) {
+                backFrames_.push_back(std::strtoull(n.c_str(), nullptr, 10));
+            }
+        } else if (std::strcmp(argv[i], "--win") == 0) { // DEV: the level is beaten at frame N (score tally next)
+            winFrame_ = std::strtoull(argv[i + 1], nullptr, 10);
+        } else if (std::strcmp(argv[i], "--fight") == 0) { // DEV: from frame N, every 60 frames the bosses take a hit
+            fightFrame_ = std::strtoull(argv[i + 1], nullptr, 10);
+        } else if (std::strcmp(argv[i], "--beat") == 0) { // DEV: "type@frame": enemies of that type die at that frame
+            unsigned long long at = 0;
+            if (std::sscanf(argv[i + 1], "%d@%llu", &beatType_, &at) == 2) {
+                beatFrame_ = at;
+            }
         } else if (std::strcmp(argv[i], "--reenter") == 0) { // DEV: start the current level again at frame N
             reenterFrame_ = std::strtoull(argv[i + 1], nullptr, 10);
         } else if (std::strcmp(argv[i], "--frames") == 0) { // DEV: quit after N logic frames
@@ -484,6 +504,23 @@ void App::tickLevel()
             }
         }
     }
+    const bool scripted = std::any_of(inputScript_.begin(), inputScript_.end(),
+                                      [this](const ScriptedKey &k) { return scriptFrame_ <= k.to; });
+    if (monkey_ != 0 && !scripted) { // DEV: --monkey, new random held keys every 12 frames, after any --input
+        if (scriptFrame_ % 12 == 1) {
+            monkey_ = monkey_ * 1664525u + 1013904223u;
+            monkeyKeys_ = monkey_ >> 16;
+        }
+        constexpr Action kKeys[] = {Action::Left, Action::Right, Action::Right, Action::Up, Action::Down,
+                                    Action::Jump, Action::Attack, Action::Attack};
+        for (size_t k = 0; k < std::size(kKeys); ++k) {
+            // Each key is held about half the time; Down only a quarter, or the player crouches on the spot.
+            const bool held = (monkeyKeys_ >> k & 1u) != 0 && (kKeys[k] != Action::Down || (monkeyKeys_ >> 9 & 1u) != 0);
+            if (held) {
+                actions.held[static_cast<size_t>(kKeys[k])] = true;
+            }
+        }
+    }
     // AS: keyDownListener — pressing left or right on a ladder hops off it. Port: on the press only (Flash also
     // repeats it with the system's key repeat while the key is held).
     if ((actions[Action::Left] && !controls.keyPressedLeft) || (actions[Action::Right] && !controls.keyPressedRight)) {
@@ -704,6 +741,7 @@ SDL_AppResult App::event(const SDL_Event &ev)
             return SDL_APP_CONTINUE;
         }
     }
+    const bool devKeys = !devGame_.empty(); // DEV: the test views, room switching and camera drag
     switch (ev.type) {
     case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
     case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
@@ -722,9 +760,11 @@ SDL_AppResult App::event(const SDL_Event &ev)
         switch (ev.key.key) {
         case SDLK_ESCAPE:
         case SDLK_AC_BACK:
-            return SDL_APP_SUCCESS;
+            return ev.key.repeat ? SDL_APP_CONTINUE : goBack();
         case SDLK_TAB:
-            nextMode();
+            if (devKeys) {
+                nextMode();
+            }
             break;
         case SDLK_P: // port: P opens the pause menu, as the HUD's MENU button does
             if (mode_ == Mode::Level && game_ && !game_->screensActive() && game_->obf_6Z &&
@@ -733,10 +773,14 @@ SDL_AppResult App::event(const SDL_Event &ev)
             }
             break;
         case SDLK_LEFTBRACKET:
-            switchRoom(-1);
+            if (devKeys) {
+                switchRoom(-1);
+            }
             break;
         case SDLK_RIGHTBRACKET:
-            switchRoom(1);
+            if (devKeys) {
+                switchRoom(1);
+            }
             break;
         case SDLK_F:
             settings_.nextFpsCap(originalRate);
@@ -765,7 +809,7 @@ SDL_AppResult App::event(const SDL_Event &ev)
         dragging_ = false;
         break;
     case SDL_EVENT_MOUSE_MOTION:
-        if (mode_ == Mode::Level && (ev.motion.state & SDL_BUTTON_LMASK)) {
+        if (devKeys && mode_ == Mode::Level && (ev.motion.state & SDL_BUTTON_LMASK)) {
             // Window pixels -> stage pixels.
             int w = 0, h = 0;
             SDL_GetWindowSize(window_, &w, &h);
@@ -843,6 +887,35 @@ bool App::optionsEvent(const SDL_Event &ev)
 
 // The gamepad as menu keys: the d-pad and the left stick move, A (south) chooses, B (east) goes back, Start is
 // the options menu's key (F1). 0 when the event is not one of those.
+// Port: Esc, or Android's back button / gesture. It closed the app on the spot, in the middle of a level too; now it
+// does what the screen's own "back" does, and only the game picker closes the app.
+SDL_AppResult App::goBack()
+{
+    if (mode_ == Mode::Import) {
+        enterLauncher();
+        return SDL_APP_CONTINUE;
+    }
+    if (mode_ != Mode::Level || !game_) {
+        return SDL_APP_SUCCESS;
+    }
+    const std::string &screen = game_->apiScreen;
+    if (screen == "PauseMenu") {
+        game_->dispatchContainerEvent("clickBackToGame");
+    } else if (screen == "MapSelectMenu") {
+        game_->dispatchContainerEvent("clickBackToMap");
+    } else if (screen == "SlotSelect") {
+        game_->dispatchContainerEvent("clickBack");
+    } else if (screen == "MainMenu") {
+        game_->dispatchContainerEvent("clickExit");
+    } else if (screen == "SplashScreen") {
+        game_->wantsFrontend = true;
+    } else if (!game_->screensActive() && game_->obf_6Z && game_->obf_8o && !game_->obf_8o->stopCycle &&
+               game_->obf_AQ->currentScreenData) {
+        game_->obf_6Z->clickMenu(); // playing a level: the pause menu
+    }
+    return SDL_APP_CONTINUE;
+}
+
 SDL_Keycode App::gamepadKey(const SDL_Event &ev)
 {
     if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
@@ -981,6 +1054,12 @@ SDL_AppResult App::iterate()
     if (accumulatorNs_ > kMaxCatchUpFrames * stepNs_) {
         accumulatorNs_ = kMaxCatchUpFrames * stepNs_;
     }
+    if (turbo_ > 0) { // DEV: --turbo
+        accumulatorNs_ = 0;
+        for (int i = 0; i < turbo_ && !quitRequested_; ++i) {
+            tick();
+        }
+    }
     while (accumulatorNs_ >= stepNs_) {
         tick();
         accumulatorNs_ -= stepNs_;
@@ -1056,6 +1135,41 @@ void App::tick()
     }
     if (game_ && killFrame_ != 0 && frame_ == killFrame_ && game_->playerObj) { // DEV: --kill
         game_->playerObj->hurtPlayer(0, INT_MAX, true);
+    }
+    if (std::find(backFrames_.begin(), backFrames_.end(), frame_) != backFrames_.end()) { // DEV: --back
+        SDL_Event key{};
+        key.type = SDL_EVENT_KEY_DOWN;
+        key.key.key = SDLK_AC_BACK;
+        key.key.down = true;
+        SDL_PushEvent(&key);
+    }
+    if (game_ && winFrame_ != 0 && frame_ == winFrame_ && game_->playerObj && game_->obf_8o) { // DEV: --win
+        game_->finishLevel();
+    }
+    if (game_ && fightFrame_ != 0 && frame_ >= fightFrame_ && (frame_ - fightFrame_) % 60 == 0 && game_->obf_E) {
+        // DEV: --fight, the steps of a boss fight: his own rocket brings Radley Madish down; on the ground a boss is
+        // stunned, then hit.
+        const auto list = game_->obf_E->enemies;
+        for (papaGame::models::Enemy *e : list) {
+            if (e && !e->isDead && (e->type == 35 || e->type == 36 || e->type == 37)) {
+                if (e->isStunned) {
+                    e->getHit(1, 1, false, "test");
+                } else {
+                    if (e->cycleName == "fly" || e->cycleName == "jump") {
+                        e->getHit(1, 1, false, "RocketMustard");
+                    }
+                    e->stunEnemy();
+                }
+                SDL_Log("FIGHT %.0f at %.0f,%.0f hp %.0f %s", e->type, e->x, e->y, e->currentHealth, e->cycleName.c_str());
+            }
+        }
+    }
+    if (game_ && beatFrame_ != 0 && frame_ == beatFrame_ && game_->obf_E) { // DEV: --beat
+        for (papaGame::models::Enemy *e : game_->obf_E->enemies) {
+            if (e && e->type == beatType_ && !e->isDead) {
+                e->killMe(monkey_ % 2 == 0 ? 1 : -1);
+            }
+        }
     }
     if (game_ && reenterFrame_ != 0 && frame_ == reenterFrame_) { // DEV: --reenter (checks the checkpoint load)
         SDL_Log("DEV: enter level %s again", std::to_string(static_cast<int>(game_->obf_AQ->currentLevel)).c_str());

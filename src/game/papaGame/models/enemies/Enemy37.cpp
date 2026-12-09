@@ -99,6 +99,9 @@ bool Enemy37::getHit(double damage, double dir, bool unused, const std::string &
     if (isFlying && weapon == "RocketMustard") {
         isDropping = true;
         isFlying = false;
+        // Port fix: the original leaves isRising set when the rocket reaches him while he takes off. On the ground
+        // nothing clears it, so he never moves, cannot be stunned, and the level cannot be finished.
+        isRising = false;
         dirx = facingDir;
         rocketCounter = 0;
         isGrabbingRocket = false;
@@ -325,8 +328,14 @@ void Enemy37::updateObject()
             }
             if (isRising) {
                 const double step = (riseTargetY - initialY) / 8;
+                const double yBefore = y;
                 moveChar(0, -1, 0, false, false, true, std::abs(step));
-                if (std::abs(step) <= 1) {
+                // Port fix: the original only stops within 8 px of the target, so a ceiling below it, or a target
+                // below him, kept him rising for good and the fight never went on.
+                if (step > 1 || (step < -1 && y >= yBefore)) {
+                    isRising = false;
+                    grabRocketTimer = 50;
+                } else if (std::abs(step) <= 1) {
                     y = riseTargetY;
                     isRising = false;
                     grabRocketTimer = 50;

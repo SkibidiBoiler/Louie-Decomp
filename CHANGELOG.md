@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **The app no longer closes when a level ends or is left.** Rooms with doors, cages and other objects that save
+  their state crashed the game on the way out (issue 22; fixed since 0.2.0).
+- **Radley's Hideout can be finished.** After the first boss falls the player walks to his spot and the escape scene
+  goes on (it waited forever), also when a door is in the way. Radley Madish no longer freezes when his rocket
+  hits him while he takes off, or when a ceiling stops him.
+- **Android's back button or gesture (Esc on Windows) no longer closes the app in the middle of a level**: it opens
+  and closes the pause menu, goes back in the menus, and only closes the app from the game picker.
+- Very large sprites (Sarge, the flying Radley) load at half size on devices with 6 GB of memory or less, or whose
+  graphics chip cannot hold them.
+- The developer keys (Tab, `[`, `]`, dragging the camera) only work in test runs.
 - Closing the app while a game is being imported no longer leaves broken data behind: the import is written to a
   work folder and replaces the old data only when it is complete. A cut first import just asks to import again;
   a cut re-import keeps the previous data.

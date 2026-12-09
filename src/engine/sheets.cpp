@@ -14,11 +14,27 @@ constexpr float kTilesheetHeights[] = {384.0f, 384.0f, 128.0f, 96.0f, 320.0f};
 constexpr float kTilesheetWidth = 1984.0f;
 constexpr float kTilesheetHeight = 1312.0f;
 
-SDL_Texture *loadTexture(SDL_Renderer *renderer, const std::string &path)
+// `shrink`: how much smaller than the PNG the texture came out (1 = same size).
+SDL_Texture *loadTexture(SDL_Renderer *renderer, const std::string &path, float &shrink)
 {
+    shrink = 1.0f;
     SDL_Surface *surface = SDL_LoadPNG(path.c_str());
     if (!surface) {
         return nullptr;
+    }
+    // Port: the flying boss's sheet is 5472 x 6121 at 2x (134 MB). Many phones cannot hold a texture that wide (the
+    // boss was invisible), and on one with little memory the system closes the app; those get it at half size.
+    const SDL_PropertiesID props = SDL_GetRendererProperties(renderer);
+    const int maxSize = static_cast<int>(SDL_GetNumberProperty(props, SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 4096));
+    const bool lowMemory = SDL_GetSystemRAM() <= 6144;
+    constexpr int kBigSheet = 4096 * 2560; // pixels: the composed tilesheets and everything but the bosses fit
+    const bool tooBig = surface->w > maxSize || surface->h > maxSize || (lowMemory && surface->w * surface->h > kBigSheet);
+    if (tooBig) {
+        if (SDL_Surface *half = SDL_ScaleSurface(surface, (surface->w + 1) / 2, (surface->h + 1) / 2, SDL_SCALEMODE_LINEAR)) {
+            SDL_DestroySurface(surface);
+            surface = half;
+            shrink = 2.0f;
+        }
     }
     SDL_Texture *texture = SDL_CreateTextureFromSurface(renderer, surface);
     SDL_DestroySurface(surface);
@@ -138,16 +154,17 @@ const Sheet *SheetLibrary::get(const std::string &name)
     auto it = index_.find(name);
     if (it != index_.end()) {
         const Entry &e = it->second;
+        float shrink = 1.0f;
         if (e.bitmap) {
             for (const char *ext : {".png", ".jpg"}) {
-                if ((sheet.texture = loadTexture(renderer_, dir_ + "1x/" + name + ext)) != nullptr) {
+                if ((sheet.texture = loadTexture(renderer_, dir_ + "1x/" + name + ext, shrink)) != nullptr) {
                     break;
                 }
             }
-            sheet.scale = 1.0f;
+            sheet.scale = 1.0f / shrink;
         } else {
-            sheet.texture = loadTexture(renderer_, dir_ + std::to_string(scale_) + "x/" + name + ".png");
-            sheet.scale = static_cast<float>(scale_);
+            sheet.texture = loadTexture(renderer_, dir_ + std::to_string(scale_) + "x/" + name + ".png", shrink);
+            sheet.scale = static_cast<float>(scale_) / shrink;
         }
         sheet.originX = e.originX;
         sheet.originY = e.originY;

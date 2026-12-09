@@ -1327,10 +1327,12 @@ void CustomerChar::updateObject()
                     facingDir = dir;
                     walkingDir = dir;
                     dirx = dir;
+                    const double xBefore = x;
                     moveChar(dirx, 0, 0);
                     if ((dir == 1 && x > finishTargetX) || (dir == -1 && x < finishTargetX)) {
                         x = finishTargetX;
                     }
+                    finishWalkBlocked(xBefore);
                 } else if (x == finishTargetX || finishAddedPortal) {
                     isWalking = false;
                     if (finishJumps < finishJumpsMax) {
@@ -1401,10 +1403,12 @@ void CustomerChar::updateObject()
                     facingDir = dir;
                     walkingDir = dir;
                     dirx = dir;
+                    const double xBefore = x;
                     moveChar(dirx, 0, 0);
                     if ((dir == 1 && x > finishTargetX) || (dir == -1 && x < finishTargetX)) {
                         x = finishTargetX;
                     }
+                    finishWalkBlocked(xBefore);
                 } else if (x == finishTargetX) {
                     facingDir = -1;
                     walkingDir = -1;
@@ -2218,6 +2222,19 @@ void CustomerChar::checkForGrabbingTile()
             o->grabRideableObject(this);
             break;
         }
+    }
+}
+
+// Port fix (not in the original): the finish sequence waits, with the controls off, until the player has walked to
+// finishTargetX. Something in the way (a boss room's door that closed behind him) left the game stuck for good, so
+// after two seconds against it he is put on the spot.
+void CustomerChar::finishWalkBlocked(double xBefore)
+{
+    finishBlockedFrames = x == xBefore ? finishBlockedFrames + 1 : 0;
+    if (finishBlockedFrames >= 60) {
+        x = finishTargetX;
+        xtile = std::floor(x / gameObj->obf_71->tileWidth);
+        finishBlockedFrames = 0;
     }
 }
 
