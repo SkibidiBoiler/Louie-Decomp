@@ -49,6 +49,7 @@ private:
     void tap(float winX, float winY);
     bool optionsEvent(const SDL_Event &ev);
     bool launcherEvent(const SDL_Event &ev);
+    SDL_AppResult goBack();
     SDL_Keycode gamepadKey(const SDL_Event &ev);
     void stageToPixels(float sx, float sy, float &px, float &py) const;
     void enterLauncher();
@@ -81,6 +82,14 @@ private:
     uint64_t captureFrame_ = 0; // DEV: --capture-frame N (app logic frame; 0 = after 3 s)
     uint64_t paradeFrame_ = 0;
     uint64_t killFrame_ = 0;    // DEV: --kill N, the player dies at logic frame N
+    std::vector<uint64_t> backFrames_; // DEV: --back
+    uint64_t winFrame_ = 0;     // DEV: --win N
+    uint64_t fightFrame_ = 0;   // DEV: --fight N
+    int turbo_ = 0;             // DEV: --turbo N
+    unsigned monkey_ = 0;       // DEV: --monkey SEED (0: off), then the generator's state
+    unsigned monkeyKeys_ = 0;
+    int beatType_ = 0;          // DEV: --beat type@N, the enemies of that type die at logic frame N
+    uint64_t beatFrame_ = 0;
     uint64_t reenterFrame_ = 0; // DEV: --reenter N, start the current level again at logic frame N
     bool quitRequested_ = false;
     uint64_t lastRenderNs_ = 0;

@@ -135,6 +135,10 @@ build\windows\louieattack.exe --data "C:/Users/alfre/Proyectos/datos-papas/build
 #   todo el ancho);
 #   --capture-frame N: la captura en el fotograma N en vez de a los 3 s. --kill N: el jugador muere en el fotograma N. --reenter N: vuelve a empezar el nivel
 #   actual en el fotograma N (prueba los checkpoints); --parade N: el desfile y el final en el fotograma N.
+#   Búsqueda de fallos: --turbo N (N fotogramas lógicos por dibujo), --monkey SEMILLA (teclas al azar, después de
+#   --input), --fight N (desde el fotograma N los jefes reciben golpes), --beat TIPO@N (mueren los enemigos de ese
+#   tipo), --win N (nivel superado), --back N,N (tecla Atrás). Con SDL_VIDEO_DRIVER=dummy y
+#   SDL_RENDER_DRIVER=software no abre ventana, y se pueden lanzar muchas a la vez.
 #   Partidas guardadas de Windows:
 #   %APPDATA%\SkibidiBoiler\LouieAttackDecomp\saves\PapaLouie2_<ranura>.json
 # Varias comprobaciones en una sola ejecución (salida corta; ver la ayuda con -h):
