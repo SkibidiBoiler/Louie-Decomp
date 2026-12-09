@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 — 2026-12-09
 
 - **The app no longer closes when a level ends or is left.** Rooms with doors, cages and other objects that save
   their state crashed the game on the way out (issue 22; fixed since 0.2.0).
@@ -15,6 +15,9 @@
 - Closing the app while a game is being imported no longer leaves broken data behind: the import is written to a
   work folder and replaces the old data only when it is complete. A cut first import just asks to import again;
   a cut re-import keeps the previous data.
+- Ground pound falls at its full speed, the time bonus counts down, and the circle that closes at the end of a level
+  closes gradually (import the game again to get the circle; everything else works without it).
+- The app has its icon on Windows and Android.
 
 ## 0.2.0 — 2026-11-27
 
